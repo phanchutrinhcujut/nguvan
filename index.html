@@ -9,6 +9,7 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Serif:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet" />
@@ -315,7 +316,7 @@
           </button>
           <button id="btn-export-word" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition">
             <i data-lucide="file-down" class="w-3.5 h-3.5"></i>
-            Tải file Word (.doc)
+            Tải file Word (.docx)
           </button>
           <button id="btn-print-exam" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-900 text-white shadow-sm transition">
             <i data-lucide="printer" class="w-3.5 h-3.5"></i>
@@ -1480,27 +1481,311 @@ async function runOneClickGenerate(randomize = false) {
   updateStepUI(2);
 }
 
-function exportWordDoc() {
-  const content = document.getElementById('print-area').innerHTML;
-  const header = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
-  <head><meta charset='utf-8'><title>De_Chinh_Thuc_Ngu_Van</title>
-  <style>
-    body { font-family: 'Times New Roman', serif; font-size: 13pt; line-height: 1.5; }
-    h4 { font-size: 13pt; font-weight: bold; margin-top: 12pt; }
-    p { margin: 4pt 0; }
-  </style>
-  </head><body>`;
-  const footer = '</body></html>';
-  const blob = new Blob(['\ufeff', header + content + footer], { type: 'application/msword' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = state.step3Tab === 'key' ? 'Dap_An_Ngu_Van.doc' : 'De_Chinh_Thuc_Ngu_Van.doc';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-  showToast('Đã tải xuống file Word (.doc)!');
+async function exportWordDoc() {
+  if (!window.docx) {
+    showToast('Thư viện xuất DOCX đang tải, vui lòng thử lại sau giây lát.', 'error');
+    return;
+  }
+  try {
+    const {
+      Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
+      WidthType, AlignmentType, BorderStyle, VerticalAlign, UnderlineType
+    } = window.docx;
+
+    const m = state.parsedMatrix;
+    const org = document.getElementById('hdr-org').value.trim() || 'SỞ GD&ĐT';
+    const school = document.getElementById('hdr-school').value.trim() || 'TRƯỜNG THPT';
+    const title = document.getElementById('hdr-title').value.trim() || 'ĐỀ KIỂM TRA MÔN NGỮ VĂN';
+    const time = document.getElementById('hdr-time').value.trim() || 'Thời gian làm bài: 90 phút';
+    const isKey = state.step3Tab === 'key';
+
+    const FONT = 'Times New Roman';
+    const SZ_BODY = 26; // 13pt
+    const SZ_HDR = 24;  // 12pt
+    const SZ_SMALL = 22; // 11pt
+
+    const noBorder = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+    const noBorders = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder };
+    const thinBorder = { style: BorderStyle.SINGLE, size: 4, color: '334155' };
+    const tableBorders = { top: thinBorder, bottom: thinBorder, left: thinBorder, right: thinBorder };
+
+    // 2-column Standard Vietnamese Exam Header Table
+    const headerTable = new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: noBorders,
+      rows: [
+        new TableRow({
+          children: [
+            new TableCell({
+              width: { size: 44, type: WidthType.PERCENTAGE },
+              borders: noBorders,
+              verticalAlign: VerticalAlign.TOP,
+              children: [
+                new Paragraph({
+                  alignment: AlignmentType.CENTER,
+                  spacing: { after: 40 },
+                  children: [new TextRun({ text: org.toUpperCase(), font: FONT, size: SZ_HDR })]
+                }),
+                new Paragraph({
+                  alignment: AlignmentType.CENTER,
+                  spacing: { after: 60 },
+                  children: [new TextRun({
+                    text: school.toUpperCase(),
+                    font: FONT,
+                    size: SZ_HDR,
+                    bold: true,
+                    underline: { type: UnderlineType.SINGLE }
+                  })]
+                })
+              ]
+            }),
+            new TableCell({
+              width: { size: 56, type: WidthType.PERCENTAGE },
+              borders: noBorders,
+              verticalAlign: VerticalAlign.TOP,
+              children: [
+                new Paragraph({
+                  alignment: AlignmentType.CENTER,
+                  spacing: { after: 40 },
+                  children: [new TextRun({
+                    text: isKey ? 'HƯỚNG DẪN CHẤM VÀ BIỂU ĐIỂM' : title.toUpperCase(),
+                    font: FONT,
+                    size: SZ_HDR,
+                    bold: true
+                  })]
+                }),
+                new Paragraph({
+                  alignment: AlignmentType.CENTER,
+                  spacing: { after: 40 },
+                  children: [new TextRun({
+                    text: isKey ? title : time,
+                    font: FONT,
+                    size: SZ_SMALL,
+                    italics: true
+                  })]
+                }),
+                new Paragraph({
+                  alignment: AlignmentType.CENTER,
+                  spacing: { after: 60 },
+                  children: [new TextRun({
+                    text: isKey ? time : '(Đề thi gồm 01 trang)',
+                    font: FONT,
+                    size: SZ_SMALL,
+                    italics: true
+                  })]
+                })
+              ]
+            })
+          ]
+        })
+      ]
+    });
+
+    const dividerPara = new Paragraph({
+      border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: '0F172A' } },
+      spacing: { before: 40, after: 180 },
+      children: []
+    });
+
+    const children = [headerTable, dividerPara];
+
+    const passage = getSlotContent('reading_passage');
+    const docQuestions = m.slots.filter(s => !s.isPassage && s.cogKey);
+    const w1Slot = m.slots.find(s => s.id === 'write_1');
+    const w2Slot = m.slots.find(s => s.id === 'write_2');
+    const w1Item = getSlotContent('write_1');
+    const w2Item = getSlotContent('write_2');
+
+    if (!isKey) {
+      // Student Info line
+      children.push(new Paragraph({
+        spacing: { after: 160 },
+        children: [
+          new TextRun({ text: 'Họ và tên thí sinh: ....................................................  Số báo danh: ........................', font: FONT, size: SZ_HDR, italics: true })
+        ]
+      }));
+
+      // I. ĐỌC HIỂU
+      children.push(new Paragraph({
+        spacing: { before: 80, after: 80 },
+        children: [new TextRun({ text: `I. ĐỌC HIỂU (${m.docPoints.toFixed(1)} điểm)`, font: FONT, size: SZ_BODY, bold: true })]
+      }));
+
+      children.push(new Paragraph({
+        spacing: { after: 100 },
+        children: [new TextRun({ text: 'Đọc văn bản sau và thực hiện các yêu cầu:', font: FONT, size: SZ_BODY, italics: true })]
+      }));
+
+      if (passage.title) {
+        children.push(new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 60, after: 80 },
+          children: [new TextRun({ text: passage.title, font: FONT, size: SZ_BODY, bold: true })]
+        }));
+      }
+
+      const isPoem = m.genre === 'tho';
+      const passageParas = (passage.text || '').split(/\n+/).map(t => t.trim()).filter(Boolean);
+      passageParas.forEach(pText => {
+        children.push(new Paragraph({
+          alignment: isPoem ? AlignmentType.CENTER : AlignmentType.JUSTIFIED,
+          indent: isPoem ? undefined : { firstLine: 450 },
+          spacing: { after: isPoem ? 40 : 100, line: 276 },
+          children: [new TextRun({ text: pText, font: FONT, size: SZ_BODY })]
+        }));
+      });
+
+      if (passage.source) {
+        children.push(new Paragraph({
+          alignment: AlignmentType.RIGHT,
+          spacing: { before: 40, after: 140 },
+          children: [new TextRun({ text: passage.source, font: FONT, size: SZ_SMALL, italics: true })]
+        }));
+      }
+
+      docQuestions.forEach((s, idx) => {
+        const item = getSlotContent(s.id);
+        children.push(new Paragraph({
+          alignment: AlignmentType.JUSTIFIED,
+          spacing: { after: 100, line: 276 },
+          children: [
+            new TextRun({ text: `Câu ${idx + 1} (${s.points} điểm): `, font: FONT, size: SZ_BODY, bold: true }),
+            new TextRun({ text: item.text || '', font: FONT, size: SZ_BODY })
+          ]
+        }));
+      });
+
+      // II. VIẾT
+      children.push(new Paragraph({
+        spacing: { before: 180, after: 100 },
+        children: [new TextRun({ text: 'II. VIẾT (6.0 điểm)', font: FONT, size: SZ_BODY, bold: true })]
+      }));
+
+      children.push(new Paragraph({
+        alignment: AlignmentType.JUSTIFIED,
+        spacing: { after: 120, line: 276 },
+        children: [
+          new TextRun({ text: `Câu 1 (${w1Slot.points.toFixed(1)} điểm): `, font: FONT, size: SZ_BODY, bold: true }),
+          new TextRun({ text: w1Item.text || '', font: FONT, size: SZ_BODY })
+        ]
+      }));
+
+      children.push(new Paragraph({
+        alignment: AlignmentType.JUSTIFIED,
+        spacing: { after: 160, line: 276 },
+        children: [
+          new TextRun({ text: `Câu 2 (${w2Slot.points.toFixed(1)} điểm): `, font: FONT, size: SZ_BODY, bold: true }),
+          new TextRun({ text: w2Item.text || '', font: FONT, size: SZ_BODY })
+        ]
+      }));
+
+      // Footer note
+      children.push(new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 200, after: 60 },
+        children: [new TextRun({ text: '--- HẾT ---', font: FONT, size: SZ_BODY, bold: true })]
+      }));
+      children.push(new Paragraph({
+        alignment: AlignmentType.CENTER,
+        children: [new TextRun({ text: '(Thí sinh không được sử dụng tài liệu. Cán bộ coi thi không giải thích gì thêm.)', font: FONT, size: SZ_SMALL, italics: true })]
+      }));
+    } else {
+      // ANSWER KEY RUBRIC TABLE
+      const makeCell = (text, widthPct, bold = false, align = AlignmentType.LEFT, fill = undefined) => new TableCell({
+        width: { size: widthPct, type: WidthType.PERCENTAGE },
+        borders: tableBorders,
+        shading: fill ? { fill } : undefined,
+        margins: { top: 80, bottom: 80, left: 100, right: 100 },
+        children: [new Paragraph({
+          alignment: align,
+          spacing: { line: 260 },
+          children: [new TextRun({ text, font: FONT, size: SZ_HDR, bold })]
+        })]
+      });
+
+      const rows = [
+        new TableRow({
+          tableHeader: true,
+          children: [
+            makeCell('Phần / Câu', 18, true, AlignmentType.CENTER, 'E2E8F0'),
+            makeCell('Nội dung cần đạt', 68, true, AlignmentType.CENTER, 'E2E8F0'),
+            makeCell('Điểm', 14, true, AlignmentType.CENTER, 'E2E8F0')
+          ]
+        }),
+        new TableRow({
+          children: [
+            makeCell('I. ĐỌC HIỂU', 18, true, AlignmentType.LEFT, 'F8FAFC'),
+            makeCell('Yêu cầu chung: Thí sinh trả lời đúng trọng tâm, diễn đạt rõ ràng.', 68, false, AlignmentType.LEFT, 'F8FAFC'),
+            makeCell(`${m.docPoints.toFixed(1)}`, 14, true, AlignmentType.CENTER, 'F8FAFC')
+          ]
+        })
+      ];
+
+      docQuestions.forEach((s, idx) => {
+        const item = getSlotContent(s.id);
+        rows.push(new TableRow({
+          children: [
+            makeCell(`Câu ${idx + 1}
+(${s.level})`, 18, true, AlignmentType.CENTER),
+            makeCell(item.answer || '', 68, false, AlignmentType.JUSTIFIED),
+            makeCell(`${s.points}`, 14, true, AlignmentType.CENTER)
+          ]
+        }));
+      });
+
+      rows.push(new TableRow({
+        children: [
+          makeCell('II. VIẾT', 18, true, AlignmentType.LEFT, 'F8FAFC'),
+          makeCell('Đảm bảo cấu trúc đoạn văn/bài văn, chuẩn chính tả, ngữ pháp tiếng Việt.', 68, false, AlignmentType.LEFT, 'F8FAFC'),
+          makeCell('6.0', 14, true, AlignmentType.CENTER, 'F8FAFC')
+        ]
+      }));
+      rows.push(new TableRow({
+        children: [
+          makeCell('Câu 1', 18, true, AlignmentType.CENTER),
+          makeCell(w1Item.answer || '', 68, false, AlignmentType.JUSTIFIED),
+          makeCell(`${w1Slot.points.toFixed(1)}`, 14, true, AlignmentType.CENTER)
+        ]
+      }));
+      rows.push(new TableRow({
+        children: [
+          makeCell('Câu 2', 18, true, AlignmentType.CENTER),
+          makeCell(w2Item.answer || '', 68, false, AlignmentType.JUSTIFIED),
+          makeCell(`${w2Slot.points.toFixed(1)}`, 14, true, AlignmentType.CENTER)
+        ]
+      }));
+
+      children.push(new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows
+      }));
+    }
+
+    const doc = new Document({
+      sections: [{
+        properties: {
+          page: {
+            size: { width: 11906, height: 16838 }, // A4
+            margin: { top: 850, bottom: 850, left: 1134, right: 850 } // 1.5cm, 1.5cm, 2cm, 1.5cm
+          }
+        },
+        children
+      }]
+    });
+
+    const blob = await Packer.toBlob(doc);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = isKey ? 'Dap_An_Ngu_Van.docx' : 'De_Chinh_Thuc_Ngu_Van.docx';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('Đã tải xuống file Word chuẩn (.docx)!');
+  } catch (err) {
+    showToast('Có lỗi khi tạo file .docx. Bạn có thể dùng nút In / Lưu PDF.', 'error');
+  }
 }
 
 function copyExamText() {
